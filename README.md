@@ -202,6 +202,62 @@ pytest -m integration -v  # 1 live read-only test, needs PAGERDUTY_API_TOKEN
 HTTP is mocked with `respx`, and the client's `sleep` is injected, so retry and
 rate-limit tests run instantly and assert the exact delays.
 
+## Live demo
+
+The whole flow from a clean checkout to an LLM answering on-call questions, in order. Every block is copy-paste.
+
+**1. Environment** (once per terminal)
+
+```bash
+cd oncall-incident-mcp            # the repo folder
+python3 -m venv .venv             # first time only
+source .venv/bin/activate
+pip install -r requirements-dev.txt   # first time only
+export PAGERDUTY_API_TOKEN=<token>    # never committed; use `read -s PAGERDUTY_API_TOKEN && export PAGERDUTY_API_TOKEN` to keep it off screen
+```
+
+**2. Tests**
+
+```bash
+pytest -q                 # unit + MCP-layer tests, HTTP mocked
+pytest -m integration -q  # one live test against the real API
+```
+
+**3. Scripted demo, no LLM** (open high-urgency incidents, then context for the first one, then who's on call for its service)
+
+```bash
+python demo.py
+python demo.py "<service name>"   # filtered to one service
+```
+
+**4. Connect it to Claude Code and ask in plain English**
+
+```bash
+claude mcp add pagerduty -e PAGERDUTY_API_TOKEN=$PAGERDUTY_API_TOKEN -- "$PWD/.venv/bin/python" "$PWD/server.py"
+claude mcp list           # pagerduty should show as connected
+claude
+```
+
+Then ask:
+
+1. `Are there any open high-urgency incidents, and has anyone acknowledged them?`
+2. `Get me the context I need to start working on the first one.`
+3. `Who's on call for that incident's service right now, and how do I reach them?`
+
+To remove it later: `claude mcp remove pagerduty`.
+
+**5. Raw tool calls in the MCP Inspector** (needs Node.js)
+
+```bash
+npx @modelcontextprotocol/inspector -e PAGERDUTY_API_TOKEN=$PAGERDUTY_API_TOKEN .venv/bin/python server.py
+```
+
+Opens a browser UI: Connect, then Tools, then List Tools, pick one, Run.
+
+**6. Making a change live**
+
+Write the test first in `tests/`, change one function in `pagerduty_mcp/tools.py` (and `server.py` if it is a new tool), then `pytest -q` and re-run step 3 or 4.
+
 ## Before production
 
 What I would change before letting an agent use this on a real customer account:
